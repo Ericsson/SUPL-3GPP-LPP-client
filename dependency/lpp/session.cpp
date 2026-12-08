@@ -772,6 +772,10 @@ void Session::process_lpp_payload(supl::Payload const& payload) {
                  payload.data.size());
     }
 
+    if (on_lpp_payload) {
+        on_lpp_payload(*this, payload.data.data(), payload.data.size(), message != nullptr);
+    }
+
     if (!message) {
         WARNF("failed to decode LPP message");
         return;

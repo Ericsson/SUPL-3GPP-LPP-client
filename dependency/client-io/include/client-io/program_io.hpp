@@ -43,6 +43,9 @@ struct OutputInterface {
         return (entry.format & OUTPUT_FORMAT_LOCATION) != 0;
     }
     NODISCARD inline bool raw_support() const { return (entry.format & OUTPUT_FORMAT_RAW) != 0; }
+    NODISCARD inline bool lpp_uper_raw_support() const {
+        return (entry.format & OUTPUT_FORMAT_LPP_UPER_RAW) != 0;
+    }
     NODISCARD inline bool test_support() const { return (entry.format & OUTPUT_FORMAT_TEST) != 0; }
 
     NODISCARD inline bool accept_tag(uint64_t tag) const {

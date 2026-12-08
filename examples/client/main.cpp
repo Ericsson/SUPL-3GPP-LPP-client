@@ -211,6 +211,11 @@ static void client_initialize(Program& program, lpp::Client&) {
         }
     };
 
+    program.lpp_clients[0]->on_lpp_payload = [&program](lpp::Client&, uint8_t const* data,
+                                                        size_t size, bool) {
+        program.stream.push(LppRawPayload{data, size}, program.lpp_tag);
+    };
+
     program.lpp_clients[0]->on_provide_capabilities = [&program](lpp::Client& client) {
         INFOF("capabilities handshake completed");
         client_request(program, client);
@@ -652,11 +657,12 @@ static void initialize_inputs(Program& program, ProgramInput& config) {
 static void initialize_outputs(Program& program, ProgramOutput& config) {
     VSCOPE_FUNCTION();
 
-    bool lpp_xer_output  = false;
-    bool lpp_uper_output = false;
-    bool nmea_output     = false;
-    bool ubx_output      = false;
-    bool ctrl_output     = false;
+    bool lpp_xer_output      = false;
+    bool lpp_uper_output     = false;
+    bool lpp_uper_raw_output = false;
+    bool nmea_output         = false;
+    bool ubx_output          = false;
+    bool ctrl_output         = false;
     // TODO(ewasjon): bool spartn_output   = false;
     bool rtcm_output = false;
     bool raw_output  = false;
@@ -686,24 +692,27 @@ static void initialize_outputs(Program& program, ProgramOutput& config) {
 
         output.include_tag_mask = global_tag_registry().get_tag(output.entry.include_tags);
         output.exclude_tag_mask = global_tag_registry().get_tag(output.entry.exclude_tags);
-        DEBUGF("output: %-14s %s%s%s%s%s%s%s%s%s%s%s | include=%s[%s] | exclude=%s[%s] | stages=%s",
-               output.initial_interface.get()->name(),
-               (output.entry.format & OUTPUT_FORMAT_UBX) ? "ubx " : "",
-               (output.entry.format & OUTPUT_FORMAT_NMEA) ? "nmea " : "",
-               (output.entry.format & OUTPUT_FORMAT_SPARTN) ? "spartn " : "",
-               (output.entry.format & OUTPUT_FORMAT_RTCM) ? "rtcm " : "",
-               (output.entry.format & OUTPUT_FORMAT_CTRL) ? "ctrl " : "",
-               (output.entry.format & OUTPUT_FORMAT_LPP_XER) ? "lpp-xer " : "",
-               (output.entry.format & OUTPUT_FORMAT_LPP_UPER) ? "lpp-uper " : "",
-               (output.entry.format & OUTPUT_FORMAT_LFR) ? "lfr " : "",
-               (output.entry.format & OUTPUT_FORMAT_POSSIB) ? "possib " : "",
-               (output.entry.format & OUTPUT_FORMAT_LOCATION) ? "location " : "",
-               (output.entry.format & OUTPUT_FORMAT_TEST) ? "test " : "", itag_str.c_str(),
-               tags::to_string(output.include_tag_mask).c_str(), otag_str.c_str(),
-               tags::to_string(output.exclude_tag_mask).c_str());
+        DEBUGF(
+            "output: %-14s %s%s%s%s%s%s%s%s%s%s%s%s | include=%s[%s] | exclude=%s[%s] | stages=%s",
+            output.initial_interface.get()->name(),
+            (output.entry.format & OUTPUT_FORMAT_UBX) ? "ubx " : "",
+            (output.entry.format & OUTPUT_FORMAT_NMEA) ? "nmea " : "",
+            (output.entry.format & OUTPUT_FORMAT_SPARTN) ? "spartn " : "",
+            (output.entry.format & OUTPUT_FORMAT_RTCM) ? "rtcm " : "",
+            (output.entry.format & OUTPUT_FORMAT_CTRL) ? "ctrl " : "",
+            (output.entry.format & OUTPUT_FORMAT_LPP_XER) ? "lpp-xer " : "",
+            (output.entry.format & OUTPUT_FORMAT_LPP_UPER) ? "lpp-uper " : "",
+            (output.entry.format & OUTPUT_FORMAT_LPP_UPER_RAW) ? "lpp-uper-raw " : "",
+            (output.entry.format & OUTPUT_FORMAT_LFR) ? "lfr " : "",
+            (output.entry.format & OUTPUT_FORMAT_POSSIB) ? "possib " : "",
+            (output.entry.format & OUTPUT_FORMAT_LOCATION) ? "location " : "",
+            (output.entry.format & OUTPUT_FORMAT_TEST) ? "test " : "", itag_str.c_str(),
+            tags::to_string(output.include_tag_mask).c_str(), otag_str.c_str(),
+            tags::to_string(output.exclude_tag_mask).c_str());
 
         if (output.lpp_xer_support()) lpp_xer_output = true;
         if (output.lpp_uper_support()) lpp_uper_output = true;
+        if (output.lpp_uper_raw_support()) lpp_uper_raw_output = true;
         if (output.nmea_support()) nmea_output = true;
         if (output.ubx_support()) ubx_output = true;
         if (output.ctrl_support()) ctrl_output = true;
@@ -728,6 +737,7 @@ static void initialize_outputs(Program& program, ProgramOutput& config) {
 
     if (lpp_xer_output) program.stream.add_inspector<LppXerOutput>(config);
     if (lpp_uper_output) program.stream.add_inspector<LppUperOutput>(config);
+    if (lpp_uper_raw_output) program.stream.add_inspector<LppUperRawOutput>(config);
     if (nmea_output) program.stream.add_inspector<NmeaOutput>(config);
     if (ubx_output) program.stream.add_inspector<UbxOutput>(config);
     if (rtcm_output) program.stream.add_inspector<RtcmOutput>(config);
@@ -1063,6 +1073,7 @@ int main(int argc, char** argv) {
     io_registry::register_output_format({"ctrl", OUTPUT_FORMAT_CTRL});
     io_registry::register_output_format({"lpp-xer", OUTPUT_FORMAT_LPP_XER});
     io_registry::register_output_format({"lpp-uper", OUTPUT_FORMAT_LPP_UPER});
+    io_registry::register_output_format({"lpp-uper-raw", OUTPUT_FORMAT_LPP_UPER_RAW});
     io_registry::register_output_format({"spartn", OUTPUT_FORMAT_SPARTN});
     io_registry::register_output_format({"lfr", OUTPUT_FORMAT_LFR});
     io_registry::register_output_format({"possib", OUTPUT_FORMAT_POSSIB});

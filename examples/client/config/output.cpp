@@ -62,7 +62,10 @@ static args::ValueFlagList<std::string> gArgs{
     "  unique=<bool> (default=false, create separate stream)\n"
     "\n"
     "Formats:\n"
-    "  all, ubx, nmea, rtcm, ctrl, spartn, lpp-xer, lpp-uper, lrf, possib, location, raw, test\n"
+    "  all, ubx, nmea, rtcm, ctrl, spartn, lpp-xer, lpp-uper, lpp-uper-raw, lrf, possib, location, "
+    "raw, test\n"
+    "  (lpp-uper-raw: LPP payloads exactly as received from the location server, including\n"
+    "   undecodable ones; not part of `all`)\n"
     "Stages:\n"
     "  tlf, hexdump\n"
     "Examples:\n"
@@ -83,6 +86,7 @@ static OutputFormat parse_format(std::string const& str) {
     if (str == "spartn") return OUTPUT_FORMAT_SPARTN;
     if (str == "lpp-xer") return OUTPUT_FORMAT_LPP_XER;
     if (str == "lpp-uper") return OUTPUT_FORMAT_LPP_UPER;
+    if (str == "lpp-uper-raw") return OUTPUT_FORMAT_LPP_UPER_RAW;
     if (str == "lfr") return OUTPUT_FORMAT_LFR;
     if (str == "possib") return OUTPUT_FORMAT_POSSIB;
     if (str == "location") return OUTPUT_FORMAT_LOCATION;
@@ -328,12 +332,14 @@ void dump(ProgramOutput const& config) {
     for (auto const& output : config.outputs) {
         DEBUGF("%p", output.initial_interface.get());
         DEBUG_INDENT_SCOPE();
-        DEBUGF("format: %s%s%s%s%s%s%s%s%s%s%s", (output.format & OUTPUT_FORMAT_UBX) ? "UBX " : "",
+        DEBUGF("format: %s%s%s%s%s%s%s%s%s%s%s%s",
+               (output.format & OUTPUT_FORMAT_UBX) ? "UBX " : "",
                (output.format & OUTPUT_FORMAT_NMEA) ? "NMEA " : "",
                (output.format & OUTPUT_FORMAT_RTCM) ? "RTCM " : "",
                (output.format & OUTPUT_FORMAT_CTRL) ? "CTRL " : "",
                (output.format & OUTPUT_FORMAT_LPP_XER) ? "LPP-XER " : "",
                (output.format & OUTPUT_FORMAT_LPP_UPER) ? "LPP-UPER " : "",
+               (output.format & OUTPUT_FORMAT_LPP_UPER_RAW) ? "LPP-UPER-RAW " : "",
                (output.format & OUTPUT_FORMAT_SPARTN) ? "SPARTN " : "",
                (output.format & OUTPUT_FORMAT_LFR) ? "LFR " : "",
                (output.format & OUTPUT_FORMAT_POSSIB) ? "POSSIB " : "",

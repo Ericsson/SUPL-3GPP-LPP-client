@@ -6,6 +6,7 @@
 #include <streamline/inspector.hpp>
 #include <streamline/system.hpp>
 
+#include "../lpp_raw_payload.hpp"
 #include "config.hpp"
 
 namespace streamline {
@@ -37,6 +38,17 @@ public:
 
     NODISCARD char const* name() const NOEXCEPT override { return "LppUperOutput"; }
     void inspect(streamline::System&, DataType const& message, uint64_t tag) NOEXCEPT override;
+
+private:
+    ProgramOutput const& mOutput;
+};
+
+class LppUperRawOutput : public streamline::Inspector<LppRawPayload> {
+public:
+    LppUperRawOutput(ProgramOutput const& output) : mOutput(output) {}
+
+    NODISCARD char const* name() const NOEXCEPT override { return "LppUperRawOutput"; }
+    void inspect(streamline::System&, DataType const& payload, uint64_t tag) NOEXCEPT override;
 
 private:
     ProgramOutput const& mOutput;
