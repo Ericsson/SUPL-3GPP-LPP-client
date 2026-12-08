@@ -264,13 +264,13 @@ static args::Flag  gAdRefLocation{
 static args::Flag gAdRti{
     gExtraRequests,
     "ad-rti",
-    "Include gnss-RealTimeIntegrityReq for GLONASS and Galileo",
+    "Include gnss-RealTimeIntegrityReq for all GNSS",
     {"ad-rti"},
 };
 static args::Flag gAdAlmanac{
     gExtraRequests,
     "ad-almanac",
-    "Include gnss-AlmanacReq for GLONASS and Galileo",
+    "Include gnss-AlmanacReq for all GNSS",
     {"ad-almanac"},
 };
 static args::Flag gAdAuxInfo{

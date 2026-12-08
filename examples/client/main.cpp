@@ -163,6 +163,12 @@ static void client_request_assisted_gnss(Program& program, lpp::Client& client) 
             program.config.assistance_data.galileo,
             program.config.assistance_data.beidou,
         },
+        {
+            program.config.assistance_data.ad_ref_location,
+            program.config.assistance_data.ad_rti,
+            program.config.assistance_data.ad_almanac,
+            program.config.assistance_data.ad_aux_info,
+        },
         [&program](lpp::Client&, lpp::Message message) {
             INFOF("[AGNSS] provide assistance data");
             program.stream.push(std::move(message), program.lpp_tag);

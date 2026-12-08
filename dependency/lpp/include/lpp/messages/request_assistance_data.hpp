@@ -39,8 +39,8 @@ struct RequestAssistanceData {
     long ssr_correction_points;
 
     bool reference_location_req;  // gnss-ReferenceLocationReq in common
-    bool real_time_integrity;     // gnss-RealTimeIntegrityReq per non-GPS GNSS
-    bool almanac_req;             // gnss-AlmanacReq per non-GPS GNSS
+    bool real_time_integrity;     // gnss-RealTimeIntegrityReq per GNSS
+    bool almanac_req;             // gnss-AlmanacReq per GNSS
     bool aux_info_req;            // gnss-AuxiliaryInformationReq unconditionally
 };
 

@@ -94,6 +94,14 @@ struct SingleRequestAssistanceData {
         bool beidou;
     } gnss;
 
+    /// @brief Additional assistance data to request
+    struct {
+        bool reference_location_req;
+        bool real_time_integrity;
+        bool almanac_req;
+        bool aux_info_req;
+    } config;
+
     /// @brief Callback for providing assistance data
     std::function<void(Client&, Message)> on_message;
 

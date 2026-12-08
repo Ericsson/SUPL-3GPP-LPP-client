@@ -445,11 +445,11 @@ gnss_generic_assist_data_req_element(RequestAssistanceData const& request, long 
     message->gnss_AuxiliaryInformationReq = gnss_auxiliary_info_req(request, gnss_id);
     message->gnss_NavigationModelReq      = gnss_navigation_model_req(request);
 
-    if (request.real_time_integrity && gnss_id != GNSS_ID__gnss_id_gps) {
+    if (request.real_time_integrity) {
         message->gnss_RealTimeIntegrityReq = ALLOC_ZERO(GNSS_RealTimeIntegrityReq);
     }
 
-    if (request.almanac_req && gnss_id != GNSS_ID__gnss_id_gps) {
+    if (request.almanac_req) {
         message->gnss_AlmanacReq = ALLOC_ZERO(GNSS_AlmanacReq);
     }
 
