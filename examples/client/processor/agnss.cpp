@@ -108,6 +108,7 @@ void AGnssProcessor::request_agnss(streamline::System& system) {
             lpp::SingleRequestAssistanceData::Type::AGNSS,
             mCell,
             {mConfig.gps, mConfig.glonass, mConfig.galileo, mConfig.beidou},
+            {false, false, false, false},
             [&system](lpp::Client&, lpp::Message message) {
                 DEBUGF("A-GNSS received assistance data");
                 system.push(std::move(message));

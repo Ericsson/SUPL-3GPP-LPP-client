@@ -175,6 +175,12 @@ bool Client::request_assistance_data(SingleRequestAssistanceData const& request_
         return false;
     }
 
+    message_description.reference_location_req =
+        request_assistance_data.config.reference_location_req;
+    message_description.real_time_integrity = request_assistance_data.config.real_time_integrity;
+    message_description.almanac_req         = request_assistance_data.config.almanac_req;
+    message_description.aux_info_req        = request_assistance_data.config.aux_info_req;
+
     auto message = messages::create_request_assistance_data(message_description);
     if (!message) {
         ERRORF("failed to create request assistance data message");
@@ -234,9 +240,17 @@ void Client::cancel() {
         mSessions.erase(it);
     }
 
+    auto single_sessions = std::move(mSingleSessions);
+    mSingleSessions.clear();
+    for (auto& pair : single_sessions) {
+        if (pair.second) {
+            pair.second->clear_client();
+        }
+    }
+    single_sessions.clear();
+
     mRequestTransactions.clear();
     mPeriodicTransactions.clear();
-    mSingleSessions.clear();
     mLocationInformationDeliveries.clear();
     mNextSessionId = 1;
 }
