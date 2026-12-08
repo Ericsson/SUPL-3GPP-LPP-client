@@ -157,6 +157,9 @@ public:
     std::function<void(Session&, TransactionHandle const&)> on_end_transaction;
     // Called when a message was received for a transaction
     std::function<void(Session&, TransactionHandle const&, Message)> on_message;
+    // Called with the received UPER bytes of every LPP payload, before it is processed and also
+    // when it could not be decoded
+    std::function<void(Session&, uint8_t const* data, size_t size, bool decoded)> on_lpp_payload;
 
     void set_hack_server_initiated_push(bool value) { mHackServerInitiatedPush = value; }
     void set_horacc(long horacc) { mHoracc.reset(new long(horacc)); }

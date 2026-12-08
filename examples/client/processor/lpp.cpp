@@ -52,3 +52,22 @@ void LppUperOutput::inspect(streamline::System&, DataType const& message, uint64
         output.stage->write(OUTPUT_FORMAT_LPP_UPER, data, size);
     }
 }
+
+void LppUperRawOutput::inspect(streamline::System&, DataType const& payload,
+                               uint64_t tag) NOEXCEPT {
+    VSCOPE_FUNCTION();
+    auto data = payload.data.data();
+    auto size = payload.data.size();
+
+    for (auto const& output : mOutput.outputs) {
+        if (!output.lpp_uper_raw_support()) continue;
+        if (!output.accept_tag(tag)) {
+            XVERBOSEF(OUTPUT_PRINT_MODULE, "lpp-uper-raw: tag %s not accepted: %s",
+                      output.tag_name(tag).c_str(), output.reject_reason(tag).c_str());
+            continue;
+        }
+        XDEBUGF(OUTPUT_PRINT_MODULE, "lpp-uper-raw: (%zd bytes) tag=%llX", size, tag);
+        ASSERT(output.stage, "stage is null");
+        output.stage->write(OUTPUT_FORMAT_LPP_UPER_RAW, data, size);
+    }
+}

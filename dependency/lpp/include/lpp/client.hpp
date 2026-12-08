@@ -34,6 +34,8 @@ public:
     // Called when the client is disconnected from the server, may be called without a prior call to
     // on_connected
     std::function<void(Client&)> on_disconnected;
+    // Called with the received UPER bytes of every LPP payload, also when it could not be decoded
+    std::function<void(Client&, uint8_t const* data, size_t size, bool decoded)> on_lpp_payload;
 
     // A request capabilities message has been received from the server. By default, the client will
     // respond with a "expected" capabilities message, to override this behavior, return true to

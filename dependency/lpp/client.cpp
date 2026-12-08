@@ -37,6 +37,7 @@ Client::Client(supl::Identity identity, supl::Cell supl_cell, std::string const&
     on_provide_location_information_advanced = nullptr;
     on_connected                             = nullptr;
     on_disconnected                          = nullptr;
+    on_lpp_payload                           = nullptr;
 
     mNextSessionId        = 1;
     mSession.on_connected = [](Session&) {
@@ -71,6 +72,13 @@ Client::Client(supl::Identity identity, supl::Cell supl_cell, std::string const&
 
     mSession.on_end_transaction = [this](lpp::Session&, lpp::TransactionHandle const& transaction) {
         this->process_end_transaction(transaction);
+    };
+
+    mSession.on_lpp_payload = [this](lpp::Session&, uint8_t const* data, size_t size,
+                                     bool decoded) {
+        if (on_lpp_payload) {
+            on_lpp_payload(*this, data, size, decoded);
+        }
     };
 
     mSession.on_message = [this](lpp::Session&, lpp::TransactionHandle const& transaction,
