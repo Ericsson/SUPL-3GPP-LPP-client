@@ -22,7 +22,8 @@ public:
     System(scheduler::Scheduler& scheduler) : mScheduler(&scheduler), mSyncMode(false) {}
 
     /// Enable synchronous mode: push() dispatches immediately instead of queuing.
-    void set_sync_mode(bool enabled) { mSyncMode = enabled; }
+    void           set_sync_mode(bool enabled) { mSyncMode = enabled; }
+    NODISCARD bool sync_mode() const { return mSyncMode; }
 
     ~System() { cancel(); }
 

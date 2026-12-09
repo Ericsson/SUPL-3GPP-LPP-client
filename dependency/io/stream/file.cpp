@@ -5,6 +5,7 @@
 #include <cerrno>
 #include <cstring>
 #include <fcntl.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 #include <loglet/loglet.hpp>
@@ -55,10 +56,21 @@ bool FileStream::schedule(scheduler::Scheduler& scheduler) {
     }
 
     if (mConfig.read) {
-        if (mConfig.bytes_per_tick > 0 && mConfig.tick_interval.count() > 0) {
-            mReadTask.reset(new scheduler::PeriodicTask(mConfig.tick_interval));
-            mReadTask->callback = [this]() {
-                auto to_read = std::min(mConfig.bytes_per_tick, sizeof(mReadBuf));
+        // Regular files are always readable and cannot be added to epoll (EPERM), so they are
+        // read in chunks from a periodic task instead.
+        struct stat st{};
+        auto        is_regular_file = ::fstat(mFd, &st) == 0 && S_ISREG(st.st_mode);
+        auto        rate_limited = mConfig.bytes_per_tick > 0 && mConfig.tick_interval.count() > 0;
+        if (rate_limited || is_regular_file) {
+            auto bytes_per_tick = rate_limited ? mConfig.bytes_per_tick : sizeof(mReadBuf);
+            auto tick_interval =
+                rate_limited ? mConfig.tick_interval : std::chrono::milliseconds(1);
+            VERBOSEF("periodic read: %zu bytes every %lld ms", bytes_per_tick,
+                     static_cast<long long>(tick_interval.count()));
+
+            mReadTask.reset(new scheduler::PeriodicTask(tick_interval));
+            mReadTask->callback = [this, bytes_per_tick]() {
+                auto to_read = std::min(bytes_per_tick, sizeof(mReadBuf));
                 auto result  = ::read(mFd, mReadBuf, to_read);
                 VERBOSEF("::read(%d, %p, %zu) = %zd", mFd, mReadBuf, to_read, result);
                 if (result > 0) {
@@ -90,15 +102,20 @@ bool FileStream::schedule(scheduler::Scheduler& scheduler) {
                     on_raw_read(mReadBuf, result);
                 } else if (result == 0) {
                     DEBUGF("file read complete (EOF)");
+                    mFdTask->cancel();
                     set_disconnected();
                 } else if (errno != EAGAIN && errno != EWOULDBLOCK) {
-                    ERRORF("failed to read from file: " ERRNO_FMT, ERRNO_ARGS(errno));
-                    set_error(errno, strerror(errno));
+                    auto saved_errno = errno;
+                    ERRORF("failed to read from file: " ERRNO_FMT, ERRNO_ARGS(saved_errno));
+                    mFdTask->cancel();
+                    set_error(saved_errno, strerror(saved_errno));
                 }
             };
             mFdTask->on_error = [this](scheduler::FileDescriptorTask&) {
-                ERRORF("file read error");
-                set_error(errno, strerror(errno));
+                if (mState != State::Connected) return;
+                DEBUGF("file hangup, reading remaining data");
+                mFdTask->cancel();
+                drain_and_complete(mFd, mReadBuf, sizeof(mReadBuf));
             };
 
             if (!mFdTask->schedule(scheduler)) {
@@ -131,7 +148,7 @@ bool FileStream::cancel() {
     }
 
     if (mFdTask) {
-        mFdTask->cancel();
+        if (mFdTask->is_scheduled()) mFdTask->cancel();
         mFdTask.reset();
     }
 

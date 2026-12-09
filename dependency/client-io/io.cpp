@@ -198,6 +198,7 @@ io_registry::InputTypeHandler make_file_input_type() {
                 if (o.count("bps")) {
                     auto bps           = std::stoull(o.at("bps"));
                     cfg.bytes_per_tick = static_cast<size_t>((bps + 9) / 10);
+                    cfg.tick_interval  = std::chrono::milliseconds(100);
                 }
                 auto stream = std::make_shared<io::FileStream>(id, cfg);
                 r.add(id, stream);

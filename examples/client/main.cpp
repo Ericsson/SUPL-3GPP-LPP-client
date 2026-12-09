@@ -616,9 +616,24 @@ static void initialize_inputs(Program& program, ProgramInput& config) {
                 DEBUGF("input completed (active_inputs=%d)", remaining);
                 if (remaining == 0 && !program.shutdown_scheduled) {
                     program.shutdown_scheduled = true;
-                    INFOF("all inputs completed, interrupting scheduler");
-                    program.scheduler.defer([](scheduler::Scheduler& s) {
-                        s.interrupt();
+                    // In sync mode all data is already processed, no queues to drain
+                    auto delay = program.stream.sync_mode() ? std::chrono::milliseconds(0) :
+                                                              program.input.shutdown_delay;
+                    if (delay.count() <= 0) {
+                        INFOF("all inputs completed, interrupting scheduler");
+                        program.scheduler.defer([](scheduler::Scheduler& s) {
+                            s.interrupt();
+                        });
+                        return;
+                    }
+
+                    INFOF("all inputs completed, scheduling shutdown in %lld ms",
+                          static_cast<long long>(delay.count()));
+                    program.scheduler.defer([&program, delay](scheduler::Scheduler&) {
+                        program.shutdown_task.reset(new scheduler::TimeoutTask(delay, [&program]() {
+                            INFOF("shutdown timeout expired, interrupting scheduler");
+                            program.scheduler.interrupt();
+                        }));
                     });
                 }
             };
