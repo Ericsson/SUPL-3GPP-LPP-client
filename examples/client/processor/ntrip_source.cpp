@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <ctime>
 #include <fcntl.h>
 #include <netdb.h>
 #include <poll.h>
@@ -32,14 +33,15 @@ NtripSource::NtripSource(NtripConfig config, DataCallback on_data,
       mPositionTask(std::chrono::seconds(mConfig.position_interval_s)) {
     mPollTask.callback = [this] {
         poll();
-        mPollTask.restart();
+        if (mSocket >= 0) mPollTask.restart();
     };
     mReconnectTask.callback = [this] {
+        mReconnectTask.cancel();
         connect();
     };
     mPositionTask.callback = [this] {
         send_nmea();
-        mPositionTask.restart();
+        if (mSocket >= 0) mPositionTask.restart();
     };
 }
 
@@ -187,7 +189,7 @@ void NtripSource::connect() {
     mLastReceive = std::chrono::steady_clock::now();
     mPollTask.schedule();
 
-    if (mConfig.position_mode == NtripConfig::PositionMode::Internal &&
+    if (mConfig.position_mode != NtripConfig::PositionMode::None &&
         mConfig.position_interval_s > 0) {
         mPositionTask.set_duration(std::chrono::seconds(mConfig.position_interval_s));
         mPositionTask.schedule();
@@ -292,26 +294,48 @@ std::string NtripSource::build_gga() const {
     double lon = mConfig.longitude;
     double alt = mConfig.altitude;
 
+    auto has_position =
+        mConfig.position_mode == NtripConfig::PositionMode::Fixed || lat != 0.0 || lon != 0.0;
     if (mConfig.position_mode == NtripConfig::PositionMode::Internal && mLocationProvider) {
         auto loc = mLocationProvider();
         if (loc.has_value() && loc.const_value().location.has_value()) {
-            lat = loc.const_value().location.const_value().latitude();
-            lon = loc.const_value().location.const_value().longitude();
+            auto const& shape = loc.const_value().location.const_value();
+            lat               = shape.latitude();
+            lon               = shape.longitude();
+            if (shape.kind == lpp::LocationShape::Kind::
+                                  HighAccuracyEllipsoidPointWithAltitudeAndUncertaintyEllipsoid) {
+                alt = shape.altitude();
+            }
+            has_position = true;
         }
     }
+    if (!has_position || !std::isfinite(lat) || !std::isfinite(lon)) return {};
 
     apply_bias(lat, lon);
 
-    char lat_hem   = lat >= 0 ? 'N' : 'S';
-    char lon_hem   = lon >= 0 ? 'E' : 'W';
-    lat            = std::abs(lat);
-    lon            = std::abs(lon);
-    double lat_deg = std::floor(lat), lat_min = (lat - lat_deg) * 60.0;
-    double lon_deg = std::floor(lon), lon_min = (lon - lon_deg) * 60.0;
+    // Split into whole degrees and minutes using integer micro-minutes so that rounding can never
+    // produce a "60.000000" minutes field
+    auto split = [](double value, long long& deg, double& min) {
+        auto micro_min = std::llround(std::fabs(value) * 60.0e6);
+        deg            = micro_min / 60000000LL;
+        min            = static_cast<double>(micro_min % 60000000LL) / 1.0e6;
+    };
+    char      lat_hem = lat >= 0 ? 'N' : 'S';
+    char      lon_hem = lon >= 0 ? 'E' : 'W';
+    long long lat_deg, lon_deg;
+    double    lat_min, lon_min;
+    split(lat, lat_deg, lat_min);
+    split(lon, lon_deg, lon_min);
+
+    timeval now{};
+    ::gettimeofday(&now, nullptr);
+    struct tm utc{};
+    ::gmtime_r(&now.tv_sec, &utc);
 
     char buf[128];
     snprintf(buf, sizeof(buf),
-             "$GPGGA,000000.00,%02.0f%09.6f,%c,%03.0f%09.6f,%c,1,08,1.0,%.1f,M,0.0,M,,", lat_deg,
+             "$GPGGA,%02d%02d%02d.%02ld,%02lld%09.6f,%c,%03lld%09.6f,%c,1,08,1.0,%.1f,M,0.0,M,,",
+             utc.tm_hour, utc.tm_min, utc.tm_sec, static_cast<long>(now.tv_usec / 10000), lat_deg,
              lat_min, lat_hem, lon_deg, lon_min, lon_hem, alt);
 
     uint8_t cs = 0;
@@ -326,6 +350,10 @@ std::string NtripSource::build_gga() const {
 void NtripSource::send_nmea() {
     if (mSocket < 0) return;
     auto gga = build_gga();
+    if (gga.empty()) {
+        DEBUGF("NTRIP: no position available, GGA not sent");
+        return;
+    }
     if (!send_all(gga.c_str(), gga.size())) {
         WARNF("NTRIP: failed to send position, reconnecting");
         disconnect();
