@@ -73,6 +73,10 @@ protected:
     void set_error(int error_code, std::string const& message) NOEXCEPT;
     void set_disconnected() NOEXCEPT;
 
+    // Read the remaining data of a hung up fd until EOF and complete the stream. A hangup is
+    // reported together with (or after) the last data, so completing without draining loses it.
+    void drain_and_complete(int fd, uint8_t* buffer, size_t size) NOEXCEPT;
+
     bool schedule_read_timeout(scheduler::Scheduler& scheduler) NOEXCEPT;
     void cancel_read_timeout() NOEXCEPT;
 };

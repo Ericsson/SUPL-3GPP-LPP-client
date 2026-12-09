@@ -52,15 +52,20 @@ bool StdioStream::schedule(scheduler::Scheduler& scheduler) {
             on_raw_read(mReadBuf, result);
         } else if (result == 0) {
             DEBUGF("stdin closed");
+            mSocketTask->cancel();
             set_disconnected();
         } else if (errno != EAGAIN && errno != EWOULDBLOCK) {
-            ERRORF("failed to read from stdin: " ERRNO_FMT, ERRNO_ARGS(errno));
-            set_error(errno, strerror(errno));
+            auto saved_errno = errno;
+            ERRORF("failed to read from stdin: " ERRNO_FMT, ERRNO_ARGS(saved_errno));
+            mSocketTask->cancel();
+            set_error(saved_errno, strerror(saved_errno));
         }
     };
     mSocketTask->on_error = [this](scheduler::OwnedFileDescriptorTask&) {
-        ERRORF("stdin error: " ERRNO_FMT, ERRNO_ARGS(errno));
-        set_error(errno, strerror(errno));
+        if (mState != State::Connected) return;
+        DEBUGF("stdin hangup, reading remaining data");
+        mSocketTask->cancel();
+        drain_and_complete(STDIN_FILENO, mReadBuf, sizeof(mReadBuf));
     };
 
     if (!mSocketTask->schedule(scheduler)) {
@@ -108,7 +113,7 @@ bool StdioStream::cancel() {
         mWriteTask.reset();
     }
     if (mSocketTask) {
-        mSocketTask->cancel();
+        if (mSocketTask->is_scheduled()) mSocketTask->cancel();
         mSocketTask.reset();
     }
     return true;

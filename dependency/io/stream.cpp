@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cerrno>
 #include <cstring>
+#include <unistd.h>
 
 #include <loglet/loglet.hpp>
 
@@ -64,6 +65,7 @@ void Stream::deliver_read(uint8_t* data, size_t length) NOEXCEPT {
 
 void Stream::set_error(int error_code, std::string const& message) NOEXCEPT {
     ERRORF("stream error: %s (%d)", message.c_str(), error_code);
+    flush_read_buffer();
     mState = State::Error;
     if (on_error) on_error(*this, error_code, message);
     if (on_complete) on_complete();
@@ -71,8 +73,30 @@ void Stream::set_error(int error_code, std::string const& message) NOEXCEPT {
 
 void Stream::set_disconnected() NOEXCEPT {
     VERBOSEF("stream disconnected");
+    flush_read_buffer();
     mState = State::Disconnected;
     if (on_complete) on_complete();
+}
+
+void Stream::drain_and_complete(int fd, uint8_t* buffer, size_t size) NOEXCEPT {
+    for (;;) {
+        auto result = ::read(fd, buffer, size);
+        VERBOSEF("::read(%d, %p, %zu) = %zd", fd, buffer, size, result);
+        if (result > 0) {
+            on_raw_read(buffer, static_cast<size_t>(result));
+            continue;
+        }
+
+        if (result < 0 && errno == EINTR) continue;
+        if (result < 0 && errno != EAGAIN && errno != EWOULDBLOCK) {
+            auto saved_errno = errno;
+            set_error(saved_errno, strerror(saved_errno));
+            return;
+        }
+
+        set_disconnected();
+        return;
+    }
 }
 
 bool Stream::schedule_read_timeout(scheduler::Scheduler& scheduler) NOEXCEPT {
