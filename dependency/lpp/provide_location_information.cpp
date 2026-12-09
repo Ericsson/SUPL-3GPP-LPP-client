@@ -126,27 +126,16 @@ static LocationCoordinates_t* location_coordinates(LocationShape const& shape) {
 }
 
 static long encode_velocity(double vel, long max) {
-    long n;
-    vel = abs(vel) * 3.6;
-    if (vel < 0.5) {
-        n = 0;
-    } else if (vel >= static_cast<double>(max) + 0.5) {
-        n = max;
-    } else {
-        n = static_cast<long>(round(vel));
-    }
-    return n;
+    vel = std::fabs(vel) * 3.6;
+    if (vel < 0.5) return 0;
+    return clamped_long(std::round(vel), 0.0, static_cast<double>(max));
 }
 
 static long encode_bearing(double bearing) {
-    while (bearing < 0.0)
-        bearing += 360.0;
-    while (bearing >= 360.0)
-        bearing -= 360.0;
-    auto value = static_cast<long>(bearing);
-    if (value < 0) value = 0;
-    if (value > 359) value = 359;
-    return value;
+    if (!std::isfinite(bearing)) return 0;
+    bearing = std::fmod(bearing, 360.0);
+    if (bearing < 0.0) bearing += 360.0;
+    return clamped_long(bearing, 0.0, 359.0);
 }
 
 static Velocity_t* horizontal_velocity(VelocityShape const& shape) {
@@ -242,8 +231,9 @@ common_ies_provide_location_information(ProvideLocationInformation const& data) 
 }
 
 static HA_GNSS_Metrics_r17* lpp_ha_gnss_metrics_r17(HaGnssMetrics const& metrics) {
-    auto element                    = ALLOC_ZERO(HA_GNSS_Metrics_r17);
-    element->nrOfUsedSatellites_r17 = metrics.number_of_satellites;
+    auto element = ALLOC_ZERO(HA_GNSS_Metrics_r17);
+    element->nrOfUsedSatellites_r17 =
+        clamped_long(static_cast<double>(metrics.number_of_satellites), 0.0, 64.0);
 
     switch (metrics.fix_quality) {
     case FixQuality::INVALID:
@@ -265,27 +255,18 @@ static HA_GNSS_Metrics_r17* lpp_ha_gnss_metrics_r17(HaGnssMetrics const& metrics
     }
 
     if (metrics.age_of_corrections.has_value()) {
-        auto age = metrics.age_of_corrections.const_value() / 0.1;
-        if (age < 0) age = 0;
-        if (age > 99) age = 99;
         element->age_r17  = ALLOC_ZERO(long);
-        *element->age_r17 = static_cast<long>(age);
+        *element->age_r17 = clamped_long(metrics.age_of_corrections.const_value() / 0.1, 0.0, 99.0);
     }
 
     if (metrics.hdop.has_value()) {
-        auto hdop = metrics.hdop.const_value() / 0.1;
-        if (hdop < 1) hdop = 1;
-        if (hdop > 256) hdop = 256;
         element->hdopi_r17  = ALLOC_ZERO(long);
-        *element->hdopi_r17 = static_cast<long>(hdop);
+        *element->hdopi_r17 = clamped_long(metrics.hdop.const_value() / 0.1, 1.0, 256.0);
     }
 
     if (metrics.pdop.has_value()) {
-        auto pdop = metrics.pdop.const_value() / 0.1;
-        if (pdop < 1) pdop = 1;
-        if (pdop > 256) pdop = 256;
         element->pdopi_r17  = ALLOC_ZERO(long);
-        *element->pdopi_r17 = static_cast<long>(metrics.pdop.const_value() / 0.1);
+        *element->pdopi_r17 = clamped_long(metrics.pdop.const_value() / 0.1, 1.0, 256.0);
     }
 
     return element;

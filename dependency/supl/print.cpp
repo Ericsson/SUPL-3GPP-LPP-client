@@ -9,8 +9,11 @@ EXTERNAL_WARNINGS_PUSH
 #include <MAC.h>
 #include <MCC.h>
 #include <MNC.h>
+#include <MeasResultListNR.h>
+#include <NR-Measurements.h>
 #include <PosProtocolVersion3GPP.h>
 #include <PosProtocolVersion3GPP2.h>
+#include <ServCellNR.h>
 #include <SetSessionID.h>
 #include <SlpSessionID.h>
 #include <ULP-PDU.h>
@@ -114,6 +117,12 @@ public:
     void value(::MCC const& x);
     void value(::MNC const& x);
     void value(::MeasResultListEUTRA const& x);
+    void value(::NRCellInformation const& x);
+    void value(::ServingCellInformationNR const& x);
+    void value(::ServCellNR const& x);
+    void value(::CellGlobalIdNR const& x);
+    void value(::NR_Measurements const& x);
+    void value(::MeasResultListNR const& x);
     void value(::Ver2_SETCapabilities_extension const& x);
 
     void value(::ULP_Velocity const& value);
@@ -353,8 +362,13 @@ void Printer::value(::SLPMode const& x) {
     }
 }
 
-void Printer::value(::BIT_STRING_s const&) {
-    appendf("{ /* unsupported */ }");
+void Printer::value(::BIT_STRING_s const& x) {
+    auto bits = x.size * 8 - static_cast<size_t>(x.bits_unused);
+    appendf("BIT STRING (%zu bits) \"", x.size > 0 ? bits : 0);
+    for (size_t i = 0; i < x.size; i++) {
+        appendf("%02X", x.buf[i]);
+    }
+    append("\"");
 }
 
 void Printer::value(::Ver2_SUPL_INIT_extension const&) {
@@ -485,8 +499,61 @@ void Printer::value(::Ver2_CellInfo_extension const& x) {
     // might not contain all variants
     switch (static_cast<long>(x.present)) {
     case Ver2_CellInfo_extension_PR_lteCell: value(x.choice.lteCell); break;
+    case Ver2_CellInfo_extension_PR_nrCell: value(x.choice.nrCell); break;
     default: field("type", "unsupported");
     }
+}
+
+void Printer::value(::NRCellInformation const& x) {
+    push('{');
+    field("serving-cell-information", x.servingCellInformation);
+    field_opt("measured-results-list-nr", x.informationmeasuredResultsListNR);
+    pop('}');
+}
+
+void Printer::value(::ServingCellInformationNR const& x) {
+    push('[');
+    for (auto i = 0; i < x.list.count; i++) {
+        if (x.list.array[i]) {
+            if (i > 0) {
+                append(",");
+                newline();
+            }
+            value(*x.list.array[i]);
+        }
+    }
+    pop(']');
+}
+
+void Printer::value(::ServCellNR const& x) {
+    push('{');
+    field("phys-cell-id", x.physCellId);
+    field("arfcn-nr", x.arfcn_NR);
+    field("cell-global-id", x.cellGlobalId);
+    field("tracking-area-code", x.trackingAreaCode);
+    field_opt("ssb-measurements", x.ssb_Measurements);
+    field_opt("csi-rs-measurements", x.csi_rs_Measurements);
+    field_opt("ta", x.ta);
+    pop('}');
+}
+
+void Printer::value(::CellGlobalIdNR const& x) {
+    push('{');
+    field("plmn-identity", x.plmn_Identity);
+    field("cell-identity-nr", x.cellIdentityNR);
+    pop('}');
+}
+
+void Printer::value(::NR_Measurements const& x) {
+    push('{');
+    field_opt("rsrp-range", x.rsrp_Range);
+    field_opt("rsrq-range", x.rsrq_Range);
+    field_opt("sinr-range", x.sinr_Range);
+    pop('}');
+}
+
+void Printer::value(::MeasResultListNR const&) {
+    appendf("{ /* unsupported */ }");
 }
 
 void Printer::value(::LteCellInformation const& x) {
