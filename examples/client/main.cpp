@@ -15,6 +15,7 @@ EXTERNAL_WARNINGS_POP
 #include <lpp/messages/provide_location_information.hpp>
 #include <lpp/provide_capabilities.hpp>
 #include <scheduler/timeout.hpp>
+#include <supl/jer.hpp>
 
 #include <arpa/inet.h>
 #include <fcntl.h>
@@ -221,6 +222,26 @@ static void client_initialize(Program& program, lpp::Client&) {
                                                         size_t size, bool) {
         program.stream.push(LppRawPayload{data, size}, program.lpp_tag);
     };
+
+    auto supl_jer_output = false;
+    for (auto const& output : program.output.outputs) {
+        if (output.supl_jer_support()) supl_jer_output = true;
+    }
+    if (supl_jer_output && lpp::Session::jer_supported()) {
+        program.lpp_clients[0]->on_supl_pdu = [&program](lpp::Client&, bool sent,
+                                                         ULP_PDU const& pdu) {
+            auto json = supl::encode_ulp_pdu_jer(pdu);
+            if (json.empty()) {
+                DEBUGF("supl-jer: failed to encode ULP PDU");
+                return;
+            }
+            std::string line =
+                sent ? "{\"direction\":\"sent\",\"pdu\":" : "{\"direction\":\"received\",\"pdu\":";
+            line += json;
+            line += "}\n";
+            program.stream.push(SuplJerMessage{std::move(line)}, program.lpp_tag);
+        };
+    }
 
     program.lpp_clients[0]->on_provide_capabilities = [&program](lpp::Client& client) {
         INFOF("capabilities handshake completed");
@@ -681,6 +702,8 @@ static void initialize_outputs(Program& program, ProgramOutput& config) {
     bool lpp_xer_output      = false;
     bool lpp_uper_output     = false;
     bool lpp_uper_raw_output = false;
+    bool lpp_jer_output      = false;
+    bool supl_jer_output     = false;
     bool nmea_output         = false;
     bool ubx_output          = false;
     bool ctrl_output         = false;
@@ -713,27 +736,31 @@ static void initialize_outputs(Program& program, ProgramOutput& config) {
 
         output.include_tag_mask = global_tag_registry().get_tag(output.entry.include_tags);
         output.exclude_tag_mask = global_tag_registry().get_tag(output.entry.exclude_tags);
-        DEBUGF(
-            "output: %-14s %s%s%s%s%s%s%s%s%s%s%s%s | include=%s[%s] | exclude=%s[%s] | stages=%s",
-            output.initial_interface.get()->name(),
-            (output.entry.format & OUTPUT_FORMAT_UBX) ? "ubx " : "",
-            (output.entry.format & OUTPUT_FORMAT_NMEA) ? "nmea " : "",
-            (output.entry.format & OUTPUT_FORMAT_SPARTN) ? "spartn " : "",
-            (output.entry.format & OUTPUT_FORMAT_RTCM) ? "rtcm " : "",
-            (output.entry.format & OUTPUT_FORMAT_CTRL) ? "ctrl " : "",
-            (output.entry.format & OUTPUT_FORMAT_LPP_XER) ? "lpp-xer " : "",
-            (output.entry.format & OUTPUT_FORMAT_LPP_UPER) ? "lpp-uper " : "",
-            (output.entry.format & OUTPUT_FORMAT_LPP_UPER_RAW) ? "lpp-uper-raw " : "",
-            (output.entry.format & OUTPUT_FORMAT_LFR) ? "lfr " : "",
-            (output.entry.format & OUTPUT_FORMAT_POSSIB) ? "possib " : "",
-            (output.entry.format & OUTPUT_FORMAT_LOCATION) ? "location " : "",
-            (output.entry.format & OUTPUT_FORMAT_TEST) ? "test " : "", itag_str.c_str(),
-            tags::to_string(output.include_tag_mask).c_str(), otag_str.c_str(),
-            tags::to_string(output.exclude_tag_mask).c_str());
+        DEBUGF("output: %-14s %s%s%s%s%s%s%s%s%s%s%s%s%s%s | include=%s[%s] | exclude=%s[%s] | "
+               "stages=%s",
+               output.initial_interface.get()->name(),
+               (output.entry.format & OUTPUT_FORMAT_UBX) ? "ubx " : "",
+               (output.entry.format & OUTPUT_FORMAT_NMEA) ? "nmea " : "",
+               (output.entry.format & OUTPUT_FORMAT_SPARTN) ? "spartn " : "",
+               (output.entry.format & OUTPUT_FORMAT_RTCM) ? "rtcm " : "",
+               (output.entry.format & OUTPUT_FORMAT_CTRL) ? "ctrl " : "",
+               (output.entry.format & OUTPUT_FORMAT_LPP_XER) ? "lpp-xer " : "",
+               (output.entry.format & OUTPUT_FORMAT_LPP_UPER) ? "lpp-uper " : "",
+               (output.entry.format & OUTPUT_FORMAT_LPP_UPER_RAW) ? "lpp-uper-raw " : "",
+               (output.entry.format & OUTPUT_FORMAT_LPP_JER) ? "lpp-jer " : "",
+               (output.entry.format & OUTPUT_FORMAT_SUPL_JER) ? "supl-jer " : "",
+               (output.entry.format & OUTPUT_FORMAT_LFR) ? "lfr " : "",
+               (output.entry.format & OUTPUT_FORMAT_POSSIB) ? "possib " : "",
+               (output.entry.format & OUTPUT_FORMAT_LOCATION) ? "location " : "",
+               (output.entry.format & OUTPUT_FORMAT_TEST) ? "test " : "", itag_str.c_str(),
+               tags::to_string(output.include_tag_mask).c_str(), otag_str.c_str(),
+               tags::to_string(output.exclude_tag_mask).c_str());
 
         if (output.lpp_xer_support()) lpp_xer_output = true;
         if (output.lpp_uper_support()) lpp_uper_output = true;
         if (output.lpp_uper_raw_support()) lpp_uper_raw_output = true;
+        if (output.lpp_jer_support()) lpp_jer_output = true;
+        if (output.supl_jer_support()) supl_jer_output = true;
         if (output.nmea_support()) nmea_output = true;
         if (output.ubx_support()) ubx_output = true;
         if (output.ctrl_support()) ctrl_output = true;
@@ -759,6 +786,11 @@ static void initialize_outputs(Program& program, ProgramOutput& config) {
     if (lpp_xer_output) program.stream.add_inspector<LppXerOutput>(config);
     if (lpp_uper_output) program.stream.add_inspector<LppUperOutput>(config);
     if (lpp_uper_raw_output) program.stream.add_inspector<LppUperRawOutput>(config);
+    if ((lpp_jer_output || supl_jer_output) && !lpp::Session::jer_supported()) {
+        WARNF("lpp-jer/supl-jer output requested but JER support is disabled in this build");
+    }
+    if (lpp_jer_output) program.stream.add_inspector<LppJerOutput>(config);
+    if (supl_jer_output) program.stream.add_inspector<SuplJerOutput>(config);
     if (nmea_output) program.stream.add_inspector<NmeaOutput>(config);
     if (ubx_output) program.stream.add_inspector<UbxOutput>(config);
     if (rtcm_output) program.stream.add_inspector<RtcmOutput>(config);
@@ -1095,6 +1127,8 @@ int main(int argc, char** argv) {
     io_registry::register_output_format({"lpp-xer", OUTPUT_FORMAT_LPP_XER});
     io_registry::register_output_format({"lpp-uper", OUTPUT_FORMAT_LPP_UPER});
     io_registry::register_output_format({"lpp-uper-raw", OUTPUT_FORMAT_LPP_UPER_RAW});
+    io_registry::register_output_format({"lpp-jer", OUTPUT_FORMAT_LPP_JER});
+    io_registry::register_output_format({"supl-jer", OUTPUT_FORMAT_SUPL_JER});
     io_registry::register_output_format({"spartn", OUTPUT_FORMAT_SPARTN});
     io_registry::register_output_format({"lfr", OUTPUT_FORMAT_LFR});
     io_registry::register_output_format({"possib", OUTPUT_FORMAT_POSSIB});
@@ -1109,6 +1143,13 @@ int main(int argc, char** argv) {
     loglet::set_color_enable(config.logging.color);
     loglet::set_always_flush(config.logging.flush);
     loglet::set_hide_identity(config.logging.hide_identity);
+    loglet::set_hide_key_material(!config.logging.show_key_material);
+    if (config.logging.show_key_material) {
+        WARNF("--log-show-key-material: key and authentication material will be visible in logs "
+              "and lpp-jer/supl-jer output");
+    }
+    lpp::Session::set_trace_format(config.logging.lpp_trace_jer ? lpp::Session::TraceFormat::Jer :
+                                                                  lpp::Session::TraceFormat::Xer);
     loglet::set_report_errors(config.logging.report_errors);
     loglet::set_use_stderr(config.logging.use_stderr);
 

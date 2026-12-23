@@ -5,6 +5,8 @@ add_library(dependency_supl
     "encode.cpp"
     "decode.cpp"
     "print.cpp"
+    "jer.cpp"
+    "redact.cpp"
     "tls.cpp"
 )
 add_library(dependency::supl ALIAS dependency_supl)
@@ -12,6 +14,7 @@ target_include_directories(dependency_supl PUBLIC "include/")
 target_link_libraries(dependency_supl PRIVATE asn1::generated::supl asn1::helper)
 target_link_libraries(dependency_supl PUBLIC dependency::core)
 target_link_libraries(dependency_supl PRIVATE dependency::loglet)
+target_link_libraries(dependency_supl PRIVATE dependency::jer)
 
 # TLS backends - add additional backends here (mbedTLS, wolfSSL, ...)
 if(USE_OPENSSL)

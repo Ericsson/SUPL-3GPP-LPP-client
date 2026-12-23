@@ -4,7 +4,10 @@
 #include <supl/session.hpp>
 #include <supl/start.hpp>
 
+#include <functional>
 #include <utility>
+
+struct ULP_PDU;
 
 namespace supl {
 
@@ -40,9 +43,14 @@ private:
     size_t   mSize;
 };
 
-EncodedMessage encode(Version version, Session::SET& set, Session::SLP& slp, const START& message);
-EncodedMessage encode(Version version, Session::SET& set, Session::SLP& slp,
-                      const POSINIT& message);
-EncodedMessage encode(Version version, Session::SET& set, Session::SLP& slp, const POS& message);
+// Called with the PDU after it has been encoded
+using PduObserver = std::function<void(ULP_PDU const&)>;
+
+EncodedMessage encode(Version version, Session::SET& set, Session::SLP& slp, const START& message,
+                      PduObserver const& observer);
+EncodedMessage encode(Version version, Session::SET& set, Session::SLP& slp, const POSINIT& message,
+                      PduObserver const& observer);
+EncodedMessage encode(Version version, Session::SET& set, Session::SLP& slp, const POS& message,
+                      PduObserver const& observer);
 
 }  // namespace supl

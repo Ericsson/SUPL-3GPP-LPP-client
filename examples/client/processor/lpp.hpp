@@ -7,6 +7,7 @@
 #include <streamline/system.hpp>
 
 #include "../lpp_raw_payload.hpp"
+#include "../supl_jer_message.hpp"
 #include "config.hpp"
 
 namespace streamline {
@@ -26,6 +27,28 @@ public:
     LppXerOutput(ProgramOutput const& output) : mOutput(output) {}
 
     NODISCARD char const* name() const NOEXCEPT override { return "LppXerOutput"; }
+    void inspect(streamline::System&, DataType const& message, uint64_t tag) NOEXCEPT override;
+
+private:
+    ProgramOutput const& mOutput;
+};
+
+class LppJerOutput : public streamline::Inspector<lpp::Message> {
+public:
+    LppJerOutput(ProgramOutput const& output) : mOutput(output) {}
+
+    NODISCARD char const* name() const NOEXCEPT override { return "LppJerOutput"; }
+    void inspect(streamline::System&, DataType const& message, uint64_t tag) NOEXCEPT override;
+
+private:
+    ProgramOutput const& mOutput;
+};
+
+class SuplJerOutput : public streamline::Inspector<SuplJerMessage> {
+public:
+    SuplJerOutput(ProgramOutput const& output) : mOutput(output) {}
+
+    NODISCARD char const* name() const NOEXCEPT override { return "SuplJerOutput"; }
     void inspect(streamline::System&, DataType const& message, uint64_t tag) NOEXCEPT override;
 
 private:

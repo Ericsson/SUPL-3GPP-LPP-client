@@ -38,6 +38,7 @@ Client::Client(supl::Identity identity, supl::Cell supl_cell, std::string const&
     on_connected                             = nullptr;
     on_disconnected                          = nullptr;
     on_lpp_payload                           = nullptr;
+    on_supl_pdu                              = nullptr;
 
     mNextSessionId        = 1;
     mSession.on_connected = [](Session&) {
@@ -78,6 +79,12 @@ Client::Client(supl::Identity identity, supl::Cell supl_cell, std::string const&
                                      bool decoded) {
         if (on_lpp_payload) {
             on_lpp_payload(*this, data, size, decoded);
+        }
+    };
+
+    mSession.on_supl_pdu = [this](lpp::Session&, bool sent, ULP_PDU const& pdu) {
+        if (on_supl_pdu) {
+            on_supl_pdu(*this, sent, pdu);
         }
     };
 
