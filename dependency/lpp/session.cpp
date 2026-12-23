@@ -1,6 +1,7 @@
 #include "lpp/session.hpp"
 #include "lpp.hpp"
 #include "lpp/abort.hpp"
+#include "lpp/redact.hpp"
 
 #include <scheduler/scheduler.hpp>
 #include <supl/end.hpp>
@@ -9,6 +10,8 @@
 #include <supl/response.hpp>
 #include <supl/session.hpp>
 #include <supl/start.hpp>
+
+#include <jer/encode.hpp>
 
 #include <external_warnings.hpp>
 #include <version.hpp>
@@ -28,6 +31,15 @@ LOGLET_MODULE2(lpp, print);
 #define LOGLET_CURRENT_MODULE &LOGLET_MODULE_REF2(lpp, session)
 
 namespace lpp {
+
+static Session::TraceFormat gTraceFormat = Session::TraceFormat::Xer;
+
+static std::string encode_lpp_message_trace(Message const& message) {
+    if (gTraceFormat == Session::TraceFormat::Jer) {
+        return Session::encode_lpp_message_jer(message, true);
+    }
+    return Session::encode_lpp_message_xer(message);
+}
 
 SessionTask::SessionTask(Session* session, int fd)
     : mFd(fd), mEvent{scheduler::ScheduledEvent::invalid()}, mSession(session), mScheduler(nullptr),
@@ -284,6 +296,11 @@ NextState Session::state_connect() {
     }
 
     mSession = new supl::Session(supl::VERSION_2_1, mIdentity);
+    if (on_supl_pdu) {
+        mSession->on_ulp_pdu = [this](supl::Session::Direction direction, ULP_PDU const& pdu) {
+            if (on_supl_pdu) on_supl_pdu(*this, direction == supl::Session::Direction::Sent, pdu);
+        };
+    }
     if (!mSession->connect(mConnectionHost, mConnectionPort, mConnectionInterface,
                            mConnectionTls)) {
         ERRORF("failed to connect to %s:%d (%s)", mConnectionHost.c_str(), mConnectionPort,
@@ -634,7 +651,8 @@ void Session::send(TransactionHandle const& handle, Message& message,
     VSCOPE_FUNCTION();
 
     DEBUGF("send message %s", handle.to_string().c_str());
-    XTRACEF(&LOGLET_MODULE_REF2(lpp, print), "send:\n%s", encode_lpp_message_xer(message).c_str());
+    XTRACEF(&LOGLET_MODULE_REF2(lpp, print), "send:\n%s",
+            encode_lpp_message_trace(message).c_str());
 
     // Ensure that the message doesn't already have a transactionID set and that endTransaction
     // is false
@@ -781,7 +799,8 @@ void Session::process_lpp_payload(supl::Payload const& payload) {
         return;
     }
 
-    XTRACEF(&LOGLET_MODULE_REF2(lpp, print), "recv:\n%s", encode_lpp_message_xer(message).c_str());
+    XTRACEF(&LOGLET_MODULE_REF2(lpp, print), "recv:\n%s",
+            encode_lpp_message_trace(message).c_str());
 
     if (!message->transactionID) {
         WARNF("missing transaction id");
@@ -936,6 +955,31 @@ std::string Session::encode_lpp_message_xer(Message const& message) {
     (void)message;
     return {};
 #endif
+}
+
+std::string Session::encode_lpp_message_jer(Message const& message, bool pretty) {
+    VSCOPE_FUNCTION();
+    if (!message || !jer::supported()) return {};
+
+    auto copy = redact_message(message, loglet::hide_identity(), loglet::hide_key_material());
+    if (!copy) return {};
+    return jer::encode(&asn_DEF_LPP_Message, copy.get(), pretty);
+}
+
+bool Session::jer_supported() {
+    return jer::supported();
+}
+
+void Session::set_trace_format(TraceFormat format) {
+    if (format == TraceFormat::Jer && !jer::supported()) {
+        WARNF("JER support is disabled in this build, LPP trace log will use XER");
+        format = TraceFormat::Xer;
+    }
+    gTraceFormat = format;
+}
+
+Session::TraceFormat Session::trace_format() {
+    return gTraceFormat;
 }
 
 }  // namespace lpp

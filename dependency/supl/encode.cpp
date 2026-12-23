@@ -76,6 +76,13 @@ static EncodedMessage encode_uper(ULP_PDU* pdu) {
     return message;
 }
 
+static EncodedMessage finish(ULP_PDU* pdu, PduObserver const& observer) {
+    auto message = encode_uper(pdu);
+    print(loglet::Level::Trace, pdu);
+    if (observer && message.size() > 0) observer(*pdu);
+    return message;
+}
+
 //
 //
 //
@@ -495,7 +502,8 @@ static ::Ver2_SUPL_START_extension* encode_start_extension(const START& message)
     return extension;
 }
 
-EncodedMessage encode(Version version, Session::SET& set, Session::SLP& slp, const START& message) {
+EncodedMessage encode(Version version, Session::SET& set, Session::SLP& slp, const START& message,
+                      PduObserver const& observer) {
     FUNCTION_SCOPEN("START");
 
     auto ulp_pdu = create_message(UlpMessage_PR_msSUPLSTART, version);
@@ -516,12 +524,11 @@ EncodedMessage encode(Version version, Session::SET& set, Session::SLP& slp, con
         pdu_message.qoP = qop;
     }
 
-    print(loglet::Level::Trace, ulp_pdu);
-    return encode_uper(ulp_pdu);
+    return finish(ulp_pdu, observer);
 }
 
-EncodedMessage encode(Version version, Session::SET& set, Session::SLP& slp,
-                      const POSINIT& message) {
+EncodedMessage encode(Version version, Session::SET& set, Session::SLP& slp, const POSINIT& message,
+                      PduObserver const& observer) {
     FUNCTION_SCOPEN("POSINIT");
 
     auto ulp_pdu = create_message(UlpMessage_PR_msSUPLPOSINIT, version);
@@ -541,11 +548,11 @@ EncodedMessage encode(Version version, Session::SET& set, Session::SLP& slp,
         pdu_message.sUPLPOS = suplpos;
     }
 
-    print(loglet::Level::Trace, ulp_pdu);
-    return encode_uper(ulp_pdu);
+    return finish(ulp_pdu, observer);
 }
 
-EncodedMessage encode(Version version, Session::SET& set, Session::SLP& slp, const POS& message) {
+EncodedMessage encode(Version version, Session::SET& set, Session::SLP& slp, const POS& message,
+                      PduObserver const& observer) {
     FUNCTION_SCOPEN("POS");
 
     auto ulp_pdu = create_message(UlpMessage_PR_msSUPLPOS, version);
@@ -558,8 +565,7 @@ EncodedMessage encode(Version version, Session::SET& set, Session::SLP& slp, con
     auto& pdu_message      = ulp_pdu->message.choice.msSUPLPOS;
     pdu_message.posPayLoad = encode_pospayload(message.payloads);
 
-    print(loglet::Level::Trace, ulp_pdu);
-    return encode_uper(ulp_pdu);
+    return finish(ulp_pdu, observer);
 }
 
 }  // namespace supl

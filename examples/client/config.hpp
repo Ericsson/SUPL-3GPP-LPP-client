@@ -242,6 +242,8 @@ struct LoggingConfig {
     bool                                           report_errors;
     bool                                           use_stderr;
     bool                                           hide_identity;
+    bool                                           lpp_trace_jer;
+    bool                                           show_key_material;
     std::unique_ptr<std::string>                   log_file;
     std::unordered_map<std::string, loglet::Level> module_levels;
 };

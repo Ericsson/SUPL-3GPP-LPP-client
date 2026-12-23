@@ -1,4 +1,7 @@
 #include "print.hpp"
+#include "supl/jer.hpp"
+
+#include <jer/encode.hpp>
 
 #include <string>
 
@@ -666,6 +669,17 @@ void Printer::value(::SUPLRESPONSE const& value) {
 }
 
 void print(loglet::Level level, ::ULP_PDU* ulp_pdu) {
+    if (!ulp_pdu) return;
+    if (!loglet::is_module_level_enabled(LOGLET_CURRENT_MODULE, level)) return;
+
+    if (jer::supported()) {
+        auto json = encode_ulp_pdu_jer(*ulp_pdu, true);
+        if (!json.empty()) {
+            loglet::logf(LOGLET_CURRENT_MODULE, level, "\n%s", json.c_str());
+            return;
+        }
+    }
+
     Printer printer{};
     printer.value(*ulp_pdu);
 

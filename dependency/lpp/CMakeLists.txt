@@ -4,6 +4,7 @@ add_library(dependency_lpp
     "session.cpp"
     "transaction.cpp"
     "message.cpp"
+    "redact.cpp"
     "client.cpp"
     "request_assistance_data.cpp"
     "provide_capabilities.cpp"
@@ -19,6 +20,7 @@ target_include_directories(dependency_lpp PUBLIC "include/")
 target_include_directories(dependency_lpp PRIVATE "./" "include/lpp/")
 target_link_libraries(dependency_lpp PRIVATE asn1::generated::lpp asn1::helper)
 target_link_libraries(dependency_lpp PRIVATE dependency::loglet)
+target_link_libraries(dependency_lpp PRIVATE dependency::jer)
 target_link_libraries(dependency_lpp PRIVATE dependency::supl)
 target_link_libraries(dependency_lpp PRIVATE dependency::scheduler)
 target_link_libraries(dependency_lpp PUBLIC dependency::core)

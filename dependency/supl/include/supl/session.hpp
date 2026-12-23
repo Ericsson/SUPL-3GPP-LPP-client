@@ -3,6 +3,8 @@
 #include <supl/tls.hpp>
 #include <supl/version.hpp>
 
+#include <functional>
+
 struct ULP_PDU;
 
 namespace supl {
@@ -53,6 +55,11 @@ public:
         NoData,
     };
 
+    enum class Direction {
+        Sent,
+        Received,
+    };
+
     explicit Session(Version version, Identity identity);
     ~Session();
 
@@ -88,12 +95,17 @@ public:
     NODISCARD int fd() const;
     bool          fill_receive_buffer();
 
+    // Called with every ULP PDU sent (after encoding) and received (after decoding)
+    std::function<void(Direction, ULP_PDU const&)> on_ulp_pdu;
+
 protected:
     ULP_PDU* parse_receive_buffer();
     ULP_PDU* wait_for_ulp_pdu();
     Received parse_message(ULP_PDU* ulp_pdu, RESPONSE* response, END* end, POS* pos);
 
     bool send_all(void const* buffer, size_t size);
+
+    std::function<void(ULP_PDU const&)> sent_observer();
 
     void rb_consume(size_t bytes);
 

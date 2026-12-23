@@ -97,6 +97,22 @@ static args::Flag gHideIdentity{
     "Hide subscriber identities (IMSI, MSISDN) in log and printed output",
     {"log-hide-identity"},
 };
+static args::Flag gShowKeyMaterial{
+    gGroup,
+    "show-key-material",
+    "Do not hide key and authentication material (SUPL SETAuthKey, MAC, ...) in JSON log and "
+    "lpp-jer/supl-jer output. Insecure, for debugging only",
+    {"log-show-key-material"},
+};
+static args::ValueFlag<std::string> gLppFormat{
+    gGroup,
+    "xer|jer",
+    "Format of the LPP message trace log (module lpp/print, default: xer). jer is redacted like "
+    "lpp-jer output (keys unless --log-show-key-material, identity/positions with "
+    "--log-hide-identity); xer is not redacted",
+    {"log-lpp-format"},
+    args::Options::Single,
+};
 static args::ValueFlag<std::string> gLogFile{
     gGroup, "file", "Write log output to file", {"log-file"}, args::Options::Single,
 };
@@ -106,14 +122,25 @@ void setup(args::ArgumentParser& parser) {
 }
 
 void parse(Config* config) {
-    auto& logging         = config->logging;
-    logging.log_level     = loglet::Level::Info;
-    logging.color         = gNoColor ? false : true;
-    logging.flush         = gFlush;
-    logging.tree          = gTree;
-    logging.report_errors = gNoReportErrors ? false : true;
-    logging.use_stderr    = gNoStderr ? false : true;
-    logging.hide_identity = gHideIdentity;
+    auto& logging             = config->logging;
+    logging.log_level         = loglet::Level::Info;
+    logging.color             = gNoColor ? false : true;
+    logging.flush             = gFlush;
+    logging.tree              = gTree;
+    logging.report_errors     = gNoReportErrors ? false : true;
+    logging.use_stderr        = gNoStderr ? false : true;
+    logging.hide_identity     = gHideIdentity;
+    logging.show_key_material = gShowKeyMaterial;
+    logging.lpp_trace_jer     = false;
+
+    if (gLppFormat) {
+        if (gLppFormat.Get() == "jer") {
+            logging.lpp_trace_jer = true;
+        } else if (gLppFormat.Get() != "xer") {
+            throw args::ValidationError("--log-lpp-format: expected `xer` or `jer`, got `" +
+                                        gLppFormat.Get() + "`");
+        }
+    }
 
     if (gLogFile) {
         logging.log_file = std::unique_ptr<std::string>(new std::string(gLogFile.Get()));
@@ -182,6 +209,7 @@ static char const* level_to_string(loglet::Level level) {
 
 void dump(LoggingConfig const& config) {
     DEBUGF("log level: %s", level_to_string(config.log_level));
+    DEBUGF("lpp trace format: %s", config.lpp_trace_jer ? "jer" : "xer");
     for (auto const& entry : config.module_levels) {
         auto const& module = entry.first;
         auto const& level  = entry.second;

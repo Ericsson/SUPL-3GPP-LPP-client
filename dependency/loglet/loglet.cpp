@@ -233,6 +233,16 @@ bool hide_identity() {
     return gHideIdentity;
 }
 
+static bool gHideKeyMaterial = true;
+
+void set_hide_key_material(bool hide) {
+    gHideKeyMaterial = hide;
+}
+
+bool hide_key_material() {
+    return gHideKeyMaterial;
+}
+
 void set_always_flush(bool flush) {
     gAlwaysFlush = flush;
 }

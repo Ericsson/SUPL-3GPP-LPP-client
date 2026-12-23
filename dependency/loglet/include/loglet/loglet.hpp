@@ -342,8 +342,12 @@ void set_level(Level level);
 void set_color_enable(bool enabled);
 void set_always_flush(bool flush);
 // Hide subscriber identities (IMSI, MSISDN) from log and printed output
-void                    set_hide_identity(bool hide);
-bool                    hide_identity();
+void set_hide_identity(bool hide);
+bool hide_identity();
+// Hide key and authentication material (SUPL SETAuthKey, MAC, ...) in printed output. Enabled by
+// default, only disable when debugging.
+void                    set_hide_key_material(bool hide);
+bool                    hide_key_material();
 void                    set_output_file(FILE* file);
 void                    set_report_errors(bool enabled);
 void                    set_use_stderr(bool enabled);

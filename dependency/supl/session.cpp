@@ -1,6 +1,7 @@
 #include "supl/session.hpp"
 #include "decode.hpp"
 #include "encode.hpp"
+#include "print.hpp"
 #include "supl.hpp"
 #include "supl/end.hpp"
 #include "supl/response.hpp"
@@ -237,7 +238,7 @@ bool Session::send(const START& message) {
         return false;
     }
 
-    auto encoded_message = encode(mVersion, mSETSession, mSLPSession, message);
+    auto encoded_message = encode(mVersion, mSETSession, mSLPSession, message, sent_observer());
     if (encoded_message.size() == 0) {
         WARNF("encode failed");
         return false;
@@ -253,7 +254,7 @@ bool Session::send(const POSINIT& message) {
         return false;
     }
 
-    auto encoded_message = encode(mVersion, mSETSession, mSLPSession, message);
+    auto encoded_message = encode(mVersion, mSETSession, mSLPSession, message, sent_observer());
     if (encoded_message.size() == 0) {
         WARNF("encode failed");
         return false;
@@ -269,7 +270,7 @@ bool Session::send(const POS& message) {
         return false;
     }
 
-    auto encoded_message = encode(mVersion, mSETSession, mSLPSession, message);
+    auto encoded_message = encode(mVersion, mSETSession, mSLPSession, message, sent_observer());
     if (encoded_message.size() == 0) {
         WARNF("encode failed");
         return false;
@@ -478,8 +479,18 @@ Session::Received Session::try_receive(RESPONSE* response, END* end, POS* pos) {
     return parse_message(ulp_pdu, response, end, pos);
 }
 
+PduObserver Session::sent_observer() {
+    if (!on_ulp_pdu) return nullptr;
+    return [this](ULP_PDU const& pdu) {
+        on_ulp_pdu(Direction::Sent, pdu);
+    };
+}
+
 Session::Received Session::parse_message(ULP_PDU* ulp_pdu, RESPONSE* response, END* end, POS* pos) {
     VSCOPE_FUNCTIONF("%s,%s,%s", response ? "RESPONSE" : "-", end ? "END" : "-", pos ? "POS" : "-");
+
+    print(loglet::Level::Trace, ulp_pdu);
+    if (on_ulp_pdu) on_ulp_pdu(Direction::Received, *ulp_pdu);
 
     SET      receive_set{};
     SLP      receive_slp{};

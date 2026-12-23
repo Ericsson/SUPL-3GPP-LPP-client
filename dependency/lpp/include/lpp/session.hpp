@@ -23,6 +23,7 @@ struct Payload;
 }  // namespace supl
 
 struct LPP_TransactionID;
+struct ULP_PDU;
 
 namespace lpp {
 
@@ -160,6 +161,8 @@ public:
     // Called with the received UPER bytes of every LPP payload, before it is processed and also
     // when it could not be decoded
     std::function<void(Session&, uint8_t const* data, size_t size, bool decoded)> on_lpp_payload;
+    // Called with every SUPL ULP PDU sent to or received from the location server
+    std::function<void(Session&, bool sent, ULP_PDU const& pdu)> on_supl_pdu;
 
     void set_hack_server_initiated_push(bool value) { mHackServerInitiatedPush = value; }
     void set_horacc(long horacc) { mHoracc.reset(new long(horacc)); }
@@ -169,6 +172,21 @@ public:
     static Message              decode_lpp_message(uint8_t const* data, size_t size);
     static std::vector<uint8_t> encode_lpp_message(Message const& message);
     static std::string          encode_lpp_message_xer(Message const& message);
+    // Encode a redacted copy (see `redact_message`, uses `loglet::hide_identity()` and
+    // `loglet::hide_key_material()`) as JSON.
+    // Minified unless `pretty` is set. Empty if JER support is disabled at build time.
+    static std::string encode_lpp_message_jer(Message const& message, bool pretty = false);
+    // True if the build includes JER support (ASN1_JER_SUPPORT=ON)
+    static bool jer_supported();
+
+    enum class TraceFormat {
+        Xer,
+        Jer,
+    };
+    // Format of the `lpp/print` trace log of sent and received messages (default: XER). JER falls
+    // back to XER if JER support is disabled at build time.
+    static void        set_trace_format(TraceFormat format);
+    static TraceFormat trace_format();
 
 protected:
     void switch_state(State state);
